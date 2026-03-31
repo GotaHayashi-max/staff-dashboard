@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>スタッフ管理ダッシュボード</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --primary:   #00B4A0;
+      --primary-d: #008F7E;
+      --baito:     #00B4A0;
+      --intern:    #7C6FDB;
+      --bg:        #F4F6F8;
+      --card:      #FFFFFF;
+      --text:      #1A1A2E;
+      --sub:       #6B7280;
+      --border:    #E5E7EB;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Yu Gothic', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    /* ── ヘッダー ── */
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 2px 8px rgba(0,180,160,.3);
+    }
+    header h1 { font-size: 1.1rem; font-weight: 700; }
+    #last-updated { font-size: .75rem; opacity: .85; }
+
+    /* ── メインレイアウト ── */
+    main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+
+    /* ── セクションタイトル ── */
+    .section-title {
+      font-size: .8rem;
+      font-weight: 700;
+      color: var(--sub);
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+      margin-top: 32px;
+    }
+
+    /* ── サマリーカード ── */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+    @media (max-width: 600px) { .summary-grid { grid-template-columns: 1fr; } }
+
+    .summary-card {
+      background: var(--card);
+      border-radius: 14px;
+      padding: 20px 22px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.07);
+      border-left: 4px solid var(--primary);
+    }
+    .summary-card .label {
+      font-size: .78rem;
+      color: var(--sub);
+      margin-bottom: 6px;
+    }
+    .summary-card .value {
+      font-size: 1.9rem;
+      font-weight: 800;
+      color: var(--primary);
+      line-height: 1.1;
+    }
+    .summary-card .unit {
+      font-size: .9rem;
+      font-weight: 500;
+      color: var(--sub);
+      margin-left: 3px;
+    }
+
+    /* ── 個人カードグリッド ── */
+    .member-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 14px;
+    }
+
+    .member-card {
+      background: var(--card);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.07);
+      border-top: 4px solid var(--baito);
+      transition: transform .15s, box-shadow .15s;
+    }
+    .member-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 16px rgba(0,0,0,.12);
+    }
+    .member-card.intern { border-top-color: var(--intern); }
+
+    .member-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .avatar {
+      width: 38px; height: 38px;
+      border-radius: 50%;
+      background: var(--baito);
+      color: #fff;
+      font-weight: 800;
+      font-size: 1rem;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .member-card.intern .avatar { background: var(--intern); }
+    .member-name  { font-size: .95rem; font-weight: 700; }
+    .member-type  {
+      display: inline-block;
+      font-size: .65rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 20px;
+      background: rgba(0,180,160,.12);
+      color: var(--baito);
+      margin-top: 2px;
+    }
+    .member-card.intern .member-type {
+      background: rgba(124,111,219,.12);
+      color: var(--intern);
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: .82rem;
+    }
+    .stat-row:last-child { border-bottom: none; }
+    .stat-label { color: var(--sub); }
+    .stat-value { font-weight: 700; color: var(--text); }
+
+    .bep-bar-wrap {
+      margin-top: 12px;
+    }
+    .bep-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: .72rem;
+      color: var(--sub);
+      margin-bottom: 4px;
+    }
+    .bep-bar-bg {
+      height: 6px;
+      background: var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .bep-bar-fill {
+      height: 100%;
+      background: var(--baito);
+      border-radius: 4px;
+      transition: width .6s ease;
+    }
+    .member-card.intern .bep-bar-fill { background: var(--intern); }
+
+    /* ── グラフ ── */
+    .chart-card {
+      background: var(--card);
+      border-radius: 14px;
+      padding: 24px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.07);
+    }
+    .chart-wrap { position: relative; height: 260px; }
+
+    /* ── ローディング ── */
+    #loading {
+      position: fixed; inset: 0;
+      background: rgba(244,246,248,.9);
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 14px;
+      z-index: 200;
+    }
+    .spinner {
+      width: 44px; height: 44px;
+      border: 4px solid var(--border);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loading p { color: var(--sub); font-size: .9rem; }
+
+    /* ── エラー ── */
+    #error-box {
+      display: none;
+      background: #FEF2F2;
+      border: 1px solid #FECACA;
+      border-radius: 10px;
+      padding: 16px 20px;
+      color: #DC2626;
+      font-size: .88rem;
+      margin-top: 24px;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ローディング -->
+<div id="loading">
+  <div class="spinner"></div>
+  <p>データ取得中...</p>
+</div>
+
+<!-- ヘッダー -->
+<header>
+  <h1>📊 スタッフ管理ダッシュボード</h1>
+  <span id="last-updated"></span>
+</header>
+
+<main>
+  <div id="error-box"></div>
+
+  <!-- ① 全体サマリー -->
+  <p class="section-title">全体サマリー</p>
+  <div class="summary-grid">
+    <div class="summary-card">
+      <div class="label">総稼働時間</div>
+      <div class="value" id="total-hours">—<span class="unit">h</span></div>
+    </div>
+    <div class="summary-card">
+      <div class="label">総人件費</div>
+      <div class="value" id="total-cost">—<span class="unit">円</span></div>
+    </div>
+    <div class="summary-card">
+      <div class="label">出勤中メンバー</div>
+      <div class="value" id="active-members">—<span class="unit">名</span></div>
+    </div>
+  </div>
+
+  <!-- ② 個人別カード -->
+  <p class="section-title">メンバー別サマリー</p>
+  <div class="member-grid" id="member-grid"></div>
+
+  <!-- ③ トレンドグラフ -->
+  <p class="section-title">月別稼働時間トレンド</p>
+  <div class="chart-card">
+    <div class="chart-wrap">
+      <canvas id="trend-chart"></canvas>
+    </div>
+  </div>
+</main>
+
+<script>
+const GAS_URL = 'https://script.google.com/a/macros/nex-gate.jp/s/AKfycbwdbttdll7BrXsyuDpSpBDo-OkHif7VGCb7v_NSnWjwEZby2zbPQSvap4eWxLzQPV7cUQ/exec?action=dashboard';
+
+// ── ユーティリティ ──
+const fmt = {
+  num  : n  => Number(n).toLocaleString('ja-JP'),
+  hour : h  => Number(h).toFixed(1),
+  pct  : p  => Math.min(100, Math.round(p)) + '%'
+};
+
+// ── データ取得 ──
+async function fetchData() {
+  const res  = await fetch(GAS_URL);
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return res.json();
+}
+
+// ── サマリー描画 ──
+function renderSummary(summary) {
+  document.getElementById('total-hours').innerHTML =
+    fmt.hour(summary.totalHours) + '<span class="unit">h</span>';
+  document.getElementById('total-cost').innerHTML =
+    fmt.num(summary.totalCost) + '<span class="unit">円</span>';
+  document.getElementById('active-members').innerHTML =
+    summary.activeMembers + '<span class="unit">名</span>';
+}
+
+// ── 個人カード描画 ──
+function renderMembers(members) {
+  const grid = document.getElementById('member-grid');
+  grid.innerHTML = '';
+
+  Object.keys(members).forEach(name => {
+    const m       = members[name];
+    const isIntern = m.type === 'インターン';
+    const bepPct  = m.totalWage > 0 ? (m.totalWage / m.breakEven * 100) : 0;
+    const initial = name.charAt(0);
+
+    const card = document.createElement('div');
+    card.className = 'member-card' + (isIntern ? ' intern' : '');
+    card.innerHTML = `
+      <div class="member-header">
+        <div class="avatar">${initial}</div>
+        <div>
+          <div class="member-name">${name}</div>
+          <span class="member-type">${m.type}</span>
+        </div>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">時給</span>
+        <span class="stat-value">¥${fmt.num(m.hourlyWage)}</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">出勤日数</span>
+        <span class="stat-value">${m.workDays}日</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">稼働時間</span>
+        <span class="stat-value">${fmt.hour(m.totalHours)}h</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">給与（概算）</span>
+        <span class="stat-value">¥${fmt.num(m.totalWage)}</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">損益分岐点</span>
+        <span class="stat-value">¥${fmt.num(m.breakEven)}</span>
+      </div>
+      <div class="bep-bar-wrap">
+        <div class="bep-label">
+          <span>BEP達成率</span>
+          <span>${fmt.pct(bepPct)}</span>
+        </div>
+        <div class="bep-bar-bg">
+          <div class="bep-bar-fill" style="width:0%" data-target="${fmt.pct(bepPct)}"></div>
+        </div>
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+
+  // バーアニメーション
+  requestAnimationFrame(() => {
+    document.querySelectorAll('.bep-bar-fill').forEach(el => {
+      el.style.width = el.dataset.target;
+    });
+  });
+}
+
+// ── トレンドグラフ描画 ──
+function renderTrend(trend) {
+  const labels = trend.map(t => t.month);
+  const data   = trend.map(t => t.hours);
+
+  new Chart(document.getElementById('trend-chart'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label: '稼働時間 (h)',
+        data,
+        backgroundColor: 'rgba(0,180,160,.25)',
+        borderColor   : '#00B4A0',
+        borderWidth   : 2,
+        borderRadius  : 6,
+        borderSkipped : false
+      }, {
+        type   : 'line',
+        label  : 'トレンド',
+        data,
+        borderColor    : '#00B4A0',
+        borderWidth    : 2,
+        pointBackgroundColor: '#00B4A0',
+        pointRadius    : 5,
+        tension        : 0.35,
+        fill           : false
+      }]
+    },
+    options: {
+      responsive       : true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'top', labels: { font: { size: 12 } } },
+        tooltip: {
+          callbacks: {
+            label: ctx => ' ' + ctx.parsed.y.toFixed(1) + ' h'
+          }
+        }
+      },
+      scales: {
+        y: {
+          beginAtZero: true,
+          grid: { color: '#F3F4F6' },
+          ticks: { callback: v => v + 'h' }
+        },
+        x: { grid: { display: false } }
+      }
+    }
+  });
+}
+
+// ── メイン ──
+(async () => {
+  const loading = document.getElementById('loading');
+  const errBox  = document.getElementById('error-box');
+
+  try {
+    const data = await fetchData();
+
+    document.getElementById('last-updated').textContent =
+      data.targetMonth + ' ｜ ' + data.generatedAt + ' 更新';
+
+    renderSummary(data.summary);
+    renderMembers(data.members);
+    renderTrend(data.trend);
+
+  } catch (err) {
+    errBox.style.display = 'block';
+    errBox.textContent   = '⚠️ データの取得に失敗しました: ' + err.message +
+      '\n\nGASのデプロイ設定（全員がアクセス可）を確認してください。';
+    console.error(err);
+  } finally {
+    loading.style.display = 'none';
+  }
+})();
+</script>
+</body>
+</html>
